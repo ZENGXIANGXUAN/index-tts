@@ -3,6 +3,7 @@ import os
 import sys
 import threading
 import time
+import uuid
 import warnings
 
 warnings.filterwarnings("ignore", category=FutureWarning)
@@ -63,7 +64,16 @@ def gen_single(prompt, text, infer_mode, max_text_tokens_per_sentence=120, sente
                 *args, progress=gr.Progress()):
     output_path = None
     if not output_path:
-        output_path = os.path.join("outputs", f"spk_{int(time.time())}.wav")
+        # 输出文件名必须跨进程、跨秒唯一。
+        # 原实现只用 int(time.time())（秒级）：同一台机器上并行跑多个 webui
+        # 实例时，它们的 cwd 相同、共用同一个 outputs/ 目录，同一秒内开始的
+        # 两个请求会算出同一个路径，先写完的音频被后写完的覆盖，客户端最终
+        # 下载到的是别人的音频（表现为整句配音串台）。
+        # 加上毫秒、PID 与随机串后，跨实例、跨秒都不会再撞名。
+        output_path = os.path.join(
+            "outputs",
+            f"spk_{int(time.time() * 1000)}_{os.getpid()}_{uuid.uuid4().hex[:8]}.wav",
+        )
     # set gradio progress
     tts.gr_progress = progress
     do_sample, top_p, top_k, temperature, \
